@@ -13,17 +13,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="WiFi Scanner"
-        android:theme="@style/Theme.AppCompat.NoActionBar">
-
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+        android:label="WiFi Scanner">
 
         <service
             android:name=".ScannerService"
