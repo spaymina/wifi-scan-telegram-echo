@@ -40,7 +40,7 @@ class ScannerService : Service() {
                 thread {
                     performRootScan()
                 }
-                ScannerWidgetProvider.updateAllWidgets(this)
+                ScannerWidgetProvider.updateAllWidgets(this@ScannerService)
                 handler.postDelayed(this, 5_000) // Skenuje každých 5 sekúnd bez limitov
             }
         }
