@@ -92,10 +92,11 @@ class ScannerService : Service() {
             val isOpen = !cap.contains("WEP") && !cap.contains("WPA") && !cap.contains("EAP") && !cap.contains("SAE")
 
             if (!isOpen || network.SSID.isNullOrEmpty()) continue
-
-            // Aktualizácia zoznamu posledných 3 sietí na widgete (aj keď už bola odoslaná na Telegram)
-            recentNetworks.removeAll { it.endsWith(" - ${network.SSID}") }
-            recentNetworks.add(0, "$now - ${network.SSID}")
+            
+            // Odstráni starší záznam tej istej siete (podľa jej názvu)
+            recentNetworks.removeAll { it.contains("  ${network.SSID}  (") }
+            // Pridá nový záznam na prvú pozíciu bez pomlčky: "HH:mm  SSID  (-dBm)"
+            recentNetworks.add(0, "$now  ${network.SSID}  (${network.level})")
             if (recentNetworks.size > 3) {
                 recentNetworks.removeAt(recentNetworks.lastIndex)
             }
