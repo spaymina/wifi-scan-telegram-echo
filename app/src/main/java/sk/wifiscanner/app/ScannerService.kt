@@ -35,7 +35,6 @@ class ScannerService : Service() {
 
         var isRunning = false
         var foundCount = 0
-        // Zoznam posledných 3 nájdených sietí vo formáte "HH:mm - SSID"
         val recentNetworks = mutableListOf<String>()
     }
 
@@ -92,17 +91,14 @@ class ScannerService : Service() {
             val isOpen = !cap.contains("WEP") && !cap.contains("WPA") && !cap.contains("EAP") && !cap.contains("SAE")
 
             if (!isOpen || network.SSID.isNullOrEmpty()) continue
-            
-            // Odstráni starší záznam tej istej siete (podľa jej názvu)
+
             recentNetworks.removeAll { it.contains("  ${network.SSID}  (") }
-            // Pridá nový záznam na prvú pozíciu bez pomlčky: "HH:mm  SSID  (-dBm)"
             recentNetworks.add(0, "$now  ${network.SSID}  (${network.level})")
             if (recentNetworks.size > 3) {
                 recentNetworks.removeAt(recentNetworks.lastIndex)
             }
             updatedWidget = true
 
-            // Na Telegram pošle len vtedy, ak túto konkrétnu MAC (BSSID) ešte neposlal
             if (!reportedBssids.contains(network.BSSID)) {
                 reportedBssids.add(network.BSSID)
                 foundCount++
@@ -112,7 +108,7 @@ class ScannerService : Service() {
                 val lon = loc?.longitude ?: 0.0
 
                 val safeSsid = network.SSID.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                val telegramMsg = "<b>$safeSsid</b> (${network.level} dBm)\n<a href=\"https://maps.google.com/?q=$lat,$lon\">$lat, $lon</a>"
+                val telegramMsg = "<b>$safeSsid</b> (${network.level} dBm)\n<a href=\"https://maps . google . com/?q=$lat,$lon\">$lat, $lon</a>"
 
                 sendToTelegram(telegramMsg)
             }
@@ -137,7 +133,7 @@ class ScannerService : Service() {
         thread {
             try {
                 val encodedText = URLEncoder.encode(message, "UTF-8")
-                val urlString = "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage?chat_id=$TELEGRAM_CHAT_ID&text=$encodedText&parse_mode=HTML&disable_web_page_preview=false"
+                val urlString = "https://api . telegram . org/bot$TELEGRAM_BOT_TOKEN/sendMessage?chat_id=$TELEGRAM_CHAT_ID&text=$encodedText&parse_mode=HTML"
                 val conn = URL(urlString).openConnection() as HttpURLConnection
                 conn.requestMethod = "GET"
                 conn.connectTimeout = 5000
@@ -162,7 +158,7 @@ class ScannerService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "WiFi Scanner", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL_ID, "WiFi Scanner", NotificationManager.IMPORTANCE_MIN)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
