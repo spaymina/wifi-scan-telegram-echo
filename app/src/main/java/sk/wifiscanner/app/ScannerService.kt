@@ -112,7 +112,7 @@ class ScannerService : Service() {
                 val lon = loc?.longitude ?: 0.0
 
                 val safeSsid = network.SSID.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                val telegramMsg = "<b>$safeSsid</b> (${network.level} dBm)\n<a href=\"https://maps . google . com/?q=$lat,$lon\">$lat, $lon</a>"
+                val telegramMsg = "<b>$safeSsid</b> (${network.level} dBm)\n<a href=\"https://maps.google.com/?q=$lat,$lon\">$lat, $lon</a>"
 
                 sendToTelegram(telegramMsg)
             }
@@ -137,7 +137,7 @@ class ScannerService : Service() {
         thread {
             try {
                 val encodedText = URLEncoder.encode(message, "UTF-8")
-                val urlString = "https://api . telegram . org/bot$TELEGRAM_BOT_TOKEN/sendMessage?chat_id=$TELEGRAM_CHAT_ID&text=$encodedText&parse_mode=HTML&disable_web_page_preview=true"
+                val urlString = "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage?chat_id=$TELEGRAM_CHAT_ID&text=$encodedText&parse_mode=HTML&disable_web_page_preview=false"
                 val conn = URL(urlString).openConnection() as HttpURLConnection
                 conn.requestMethod = "GET"
                 conn.connectTimeout = 5000
