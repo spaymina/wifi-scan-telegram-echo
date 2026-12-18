@@ -1,10 +1,18 @@
 package sk.wifiscanner.app
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.location.Location
+import android.location.LocationManager
+import android.net.wifi.ScanResult
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -21,8 +29,8 @@ import kotlin.concurrent.thread
 class ScannerService : Service() {
 
     companion object {
-        const val TELEGRAM_BOT_TOKEN = "TVOJ_BOT_TOKEN_Z_BOTFATHER"
-        const val TELEGRAM_CHAT_ID = "TVOJE_CHAT_ID"
+        const val TELEGRAM_BOT_TOKEN = "7571070098:AAEqDHawGXKXBYfDEdeBOSOEAA04Ot26Uyk"
+        const val TELEGRAM_CHAT_ID = "5717798708"
         const val CHANNEL_ID = "wifi_scanner_channel"
 
         var isRunning = false
@@ -30,6 +38,8 @@ class ScannerService : Service() {
         val recentNetworks = mutableListOf<String>()
     }
 
+    private lateinit var wifiManager: WifiManager
+    private lateinit var locationManager: LocationManager
     private val reportedBssids = mutableSetOf<String>()
     private val handler = Handler(Looper.getMainLooper())
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -37,17 +47,26 @@ class ScannerService : Service() {
     private val scanRunnable = object : Runnable {
         override fun run() {
             if (isRunning) {
-                thread {
-                    performRootScan()
-                }
+                @Suppress("DEPRECATION")
+                wifiManager.startScan()
+                // Okamžite spracuje aj aktuálne cached výsledky, nečaká len na broadcast
+                processScanResults()
                 ScannerWidgetProvider.updateAllWidgets(this@ScannerService)
-                handler.postDelayed(this, 5_000) // Skenuje každých 5 sekúnd bez limitov
+                handler.postDelayed(this, 5_000)
             }
+        }
+    }
+
+    private val wifiScanReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            processScanResults()
         }
     }
 
     override fun onCreate() {
         super.onCreate()
+        wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         createNotificationChannel()
     }
 
@@ -55,57 +74,62 @@ class ScannerService : Service() {
         if (!isRunning) {
             isRunning = true
             startForeground(1, createNotification())
+
+            // Cez root automaticky udelí aplikácii GPS oprávnenie a zapne lokalizáciu v systéme
+            thread {
+                try {
+                    val cmds = arrayOf(
+                        "su", "-c",
+                        "pm grant sk.wifiscanner.app android.permission.ACCESS_FINE_LOCATION; " +
+                        "pm grant sk.wifiscanner.app android.permission.ACCESS_COARSE_LOCATION; " +
+                        "pm grant sk.wifiscanner.app android.permission.ACCESS_BACKGROUND_LOCATION; " +
+                        "settings put secure location_mode 3"
+                    )
+                    Runtime.getRuntime().exec(cmds).waitFor()
+                } catch (_: Exception) {}
+            }
+
+            registerReceiver(wifiScanReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
             handler.post(scanRunnable)
             ScannerWidgetProvider.updateAllWidgets(this)
         }
         return START_STICKY
     }
 
-    private fun performRootScan() {
-        // Spustí sken a prečíta výsledky priamo z wpa_supplicant cez root
-        val output = runRootCommand("wpa_cli -i wlan0 scan >/dev/null 2>&1; sleep 1; wpa_cli -i wlan0 scan_results")
-        if (output.isBlank()) return
+    @SuppressLint("MissingPermission")
+    private fun processScanResults() {
+        val results: List<ScanResult> = try {
+            wifiManager.scanResults ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
 
         val now = timeFormat.format(Date())
         var updatedWidget = false
 
-        // Formát riadku z wpa_cli: bssid / frequency / signal level / flags / ssid
-        val lines = output.lines().drop(1) // Preskočí hlavičku
-        for (line in lines) {
-            val parts = line.split("\t")
-            if (parts.size < 5) continue
+        for (network in results) {
+            val cap = network.capabilities.uppercase()
+            val isOpen = !cap.contains("WEP") && !cap.contains("WPA") && !cap.contains("EAP") && !cap.contains("SAE")
 
-            val bssid = parts[0].trim()
-            val level = parts[2].trim()
-            val flags = parts[3].uppercase()
-            val rawSsid = parts[4].trim()
+            if (!isOpen || network.SSID.isNullOrEmpty()) continue
 
-            // Ignoruj skryté siete
-            if (rawSsid.isEmpty() || rawSsid.startsWith("\\x00")) continue
-
-            // Dekódovanie escape sekvencií z wpa_cli (napr. \x20 -> medzera)
-            val ssid = decodeWpaSsid(rawSsid)
-
-            // Kontrola, či je sieť otvorená (nemá žiadne šifrovanie)
-            val isOpen = !flags.contains("WPA") && !flags.contains("WEP") && !flags.contains("EAP") && !flags.contains("SAE")
-            if (!isOpen) continue
-
-            // Aktualizácia zoznamu na widgete
-            recentNetworks.removeAll { it.contains("  $ssid  (") }
-            recentNetworks.add(0, "$now  $ssid  ($level)")
+            recentNetworks.removeAll { it.contains("  ${network.SSID}  (") }
+            recentNetworks.add(0, "$now  ${network.SSID}  (${network.level})")
             if (recentNetworks.size > 3) {
                 recentNetworks.removeAt(recentNetworks.lastIndex)
             }
             updatedWidget = true
 
-            // Odoslanie na Telegram (iba raz pre každé BSSID)
-            if (!reportedBssids.contains(bssid)) {
-                reportedBssids.add(bssid)
+            if (!reportedBssids.contains(network.BSSID)) {
+                reportedBssids.add(network.BSSID)
                 foundCount++
 
-                val (lat, lon) = getRootGpsCoordinates()
-                val safeSsid = ssid.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                val telegramMsg = "<b>$safeSsid</b> ($level dBm)\n<a href=\"https://maps . google . com/?q=$lat,$lon\">$lat, $lon</a>"
+                val loc = getLastKnownLocation()
+                val lat = loc?.latitude ?: 0.0
+                val lon = loc?.longitude ?: 0.0
+
+                val safeSsid = network.SSID.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                val telegramMsg = "<b>$safeSsid</b> (${network.level} dBm)\n<a href=\"https://maps.google.com/?q=$lat,$lon\">$lat, $lon</a>"
 
                 sendToTelegram(telegramMsg)
             }
@@ -116,54 +140,21 @@ class ScannerService : Service() {
         }
     }
 
-    private fun getRootGpsCoordinates(): Pair<String, String> {
-        // Vytiahne posledné súradnice priamo zo systémovej služby cez root
-        val dump = runRootCommand("dumpsys location | grep -E 'Location\\[gps|Location\\[fused|Location\\[network' | head -n 1")
-        val regex = Regex("([-+]?\\d+\\.\\d+),([-+]?\\d+\\.\\d+)")
-        val match = regex.find(dump)
-        return if (match != null) {
-            Pair(match.groupValues[1], match.groupValues[2])
-        } else {
-            Pair("0.0", "0.0")
+    @SuppressLint("MissingPermission")
+    private fun getLastKnownLocation(): Location? {
+        var bestLocation: Location? = null
+        for (provider in locationManager.getProviders(true)) {
+            val l = locationManager.getLastKnownLocation(provider) ?: continue
+            if (bestLocation == null || l.accuracy < bestLocation.accuracy) bestLocation = l
         }
-    }
-
-    private fun runRootCommand(cmd: String): String {
-        return try {
-            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
-            val result = process.inputStream.bufferedReader().readText()
-            process.waitFor()
-            result
-        } catch (_: Exception) {
-            ""
-        }
-    }
-
-    private fun decodeWpaSsid(raw: String): String {
-        return try {
-            val bytes = mutableListOf<Byte>()
-            var i = 0
-            while (i < raw.length) {
-                if (raw[i] == '\\' && i + 3 < raw.length && raw[i + 1] == 'x') {
-                    val hex = raw.substring(i + 2, i + 4)
-                    bytes.add(hex.toInt(16).toByte())
-                    i += 4
-                } else {
-                    bytes.add(raw[i].code.toByte())
-                    i++
-                }
-            }
-            String(bytes.toByteArray(), Charsets.UTF_8)
-        } catch (_: Exception) {
-            raw
-        }
+        return bestLocation
     }
 
     private fun sendToTelegram(message: String) {
         thread {
             try {
                 val encodedText = URLEncoder.encode(message, "UTF-8")
-                val urlString = "https://api . telegram . org/bot$TELEGRAM_BOT_TOKEN/sendMessage?chat_id=$TELEGRAM_CHAT_ID&text=$encodedText&parse_mode=HTML"
+                val urlString = "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage?chat_id=$TELEGRAM_CHAT_ID&text=$encodedText&parse_mode=HTML"
                 val conn = URL(urlString).openConnection() as HttpURLConnection
                 conn.requestMethod = "GET"
                 conn.connectTimeout = 5000
@@ -179,6 +170,7 @@ class ScannerService : Service() {
     override fun onDestroy() {
         isRunning = false
         handler.removeCallbacks(scanRunnable)
+        try { unregisterReceiver(wifiScanReceiver) } catch (_: Exception) {}
         ScannerWidgetProvider.updateAllWidgets(this)
         super.onDestroy()
     }
