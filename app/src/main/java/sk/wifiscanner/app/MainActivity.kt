@@ -157,7 +157,7 @@ class MainActivity : AppCompatActivity() {
         thread {
             try {
                 val encodedText = URLEncoder.encode(message, "UTF-8")
-                val urlString = "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage?chat_id=$TELEGRAM_CHAT_ID&text=$encodedText"
+                val urlString = "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage?chat_id=$TELEGRAM_CHAT_ID&text=$encodedText&parse_mode=HTML"
                 val url = URL(urlString)
                 val conn = url.openConnection() as HttpURLConnection
                 conn.requestMethod = "GET"
