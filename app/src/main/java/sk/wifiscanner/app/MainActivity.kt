@@ -124,14 +124,10 @@ class MainActivity : AppCompatActivity() {
 
             val logMsg = "Nájdená otvorená WiFi: ${network.SSID} (${network.level} dBm)"
             statusText.text = logMsg
-
+            
             val telegramMsg = """
-                📡 Otvorená WiFi sieť!
-                Názov (SSID): ${network.SSID}
-                BSSID: ${network.BSSID}
-                Signál: ${network.level} dBm
-                GPS: $lat, $lon
-                Mapa: https://maps.google.com/?q=$lat,$lon
+            <b>${network.SSID}</b>  (${network.level} dBm)
+            <a href="https://maps.google.com/?q=$lat,$lon">$lat, $lon</a>
             """.trimIndent()
 
             sendToTelegram(telegramMsg)
