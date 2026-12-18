@@ -14,6 +14,7 @@ class ScannerWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_TOGGLE = "sk.wifiscanner.app.ACTION_TOGGLE"
+        private var pulseBright = true
 
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -24,23 +25,19 @@ class ScannerWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_scanner)
 
             views.setTextViewText(R.id.txt_count, count.toString())
+            views.setTextViewText(R.id.txt_status, "●")
 
             if (running) {
-                views.setTextViewText(R.id.txt_status, "●  SCANNING")
-                views.setTextColor(R.id.txt_status, Color.parseColor("#00E676"))
-                views.setTextColor(R.id.txt_recent, Color.parseColor("#F1F5F9"))
+                // Jemné pulzovanie bodky medzi jasnou a tlmenou zelenou
+                val dotColor = if (pulseBright) "#00E676" else "#007A3D"
+                pulseBright = !pulseBright
 
-                val listText = if (ScannerService.recentNetworks.isEmpty()) {
-                    "Hľadám otvorené siete..."
-                } else {
-                    ScannerService.recentNetworks.joinToString("\n")
-                }
-                views.setTextViewText(R.id.txt_recent, listText)
+                views.setTextColor(R.id.txt_status, Color.parseColor(dotColor))
+                views.setTextColor(R.id.txt_recent, Color.parseColor("#F1F5F9"))
+                views.setTextViewText(R.id.txt_recent, ScannerService.recentNetworks.joinToString("\n"))
             } else {
-                views.setTextViewText(R.id.txt_status, "○  SCANNER OFF")
-                views.setTextColor(R.id.txt_status, Color.parseColor("#94A3B8"))
-                views.setTextColor(R.id.txt_recent, Color.parseColor("#64748B"))
-                views.setTextViewText(R.id.txt_recent, "Ťukni pre spustenie")
+                views.setTextColor(R.id.txt_status, Color.parseColor("#475569"))
+                views.setTextViewText(R.id.txt_recent, "")
             }
 
             views.setOnClickPendingIntent(R.id.widget_root, getToggleIntent(context))
