@@ -49,7 +49,8 @@ class ScannerService : Service() {
             if (isRunning) {
                 @Suppress("DEPRECATION")
                 wifiManager.startScan()
-                handler.postDelayed(this, 15_000)
+                ScannerWidgetProvider.updateAllWidgets(this@ScannerService)
+                handler.postDelayed(this, 4_000)
             }
         }
     }
