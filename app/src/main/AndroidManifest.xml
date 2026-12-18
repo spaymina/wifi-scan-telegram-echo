@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+<manifest xmlns:android="http://schemas . android . com/apk/res/android"
     package="sk.wifiscanner.app">
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -13,13 +13,22 @@
 
     <application
         android:allowBackup="true"
-        android:label="WiFi Scanner">
+        android:label="WiFi Scanner"
+        android:icon="@drawable/ic_scanner_logo">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name=".ScannerService"
             android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="location" />
+            android:exported="false" />
 
         <receiver
             android:name=".ScannerWidgetProvider"
