@@ -73,7 +73,17 @@ class ScannerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!isRunning) {
             isRunning = true
-            startForeground(1, createNotification())
+
+            // TOTO NAHRADILO PÔVODNÝ RIADOK startForeground(1, createNotification()):
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    1,
+                    createNotification(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                )
+            } else {
+                startForeground(1, createNotification())
+            }
 
             // Cez root automaticky udelí aplikácii GPS oprávnenie a zapne lokalizáciu v systéme
             thread {
