@@ -7,12 +7,22 @@ android {
     namespace = "sk.wifiscanner.app"
     compileSdk = 34
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "sk.wifiscanner.app"
         minSdk = 21
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
+
+        val tgToken = System.getenv("TG_BOT_TOKEN") ?: ""
+        val tgChatId = System.getenv("TG_CHAT_ID") ?: ""
+
+        buildConfigField("String", "TELEGRAM_BOT_TOKEN", "\"$tgToken\"")
+        buildConfigField("String", "TELEGRAM_CHAT_ID", "\"$tgChatId\"")
     }
 
     buildTypes {
