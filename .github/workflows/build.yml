@@ -25,10 +25,16 @@ jobs:
           gradle-version: '8.6'
 
       - name: Build Debug APK
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: gradle assembleDebug
+
+      - name: Rename APK
+        run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/wifi-scan-tg.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wifi-scanner-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: wifi-scan-tg
+          path: app/build/outputs/apk/debug/wifi-scan-tg.apk
