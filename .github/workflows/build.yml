@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,11 +33,18 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: gradle assembleDebug
 
-      - name: Rename APK
-        run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/wifi-scan-tg.apk
+      - name: Rename APK with Date and Time
+        id: vars
+        run: |
+          TIMESTAMP=$(TZ="Europe/Bratislava" date +'%Y-%m-%d_%H-%M')
+          FULL_NAME="wifi-scan-telegram-echo-${TIMESTAMP}"
+          echo "TAG_NAME=v${TIMESTAMP}" >> $GITHUB_OUTPUT
+          echo "RELEASE_NAME=${FULL_NAME}" >> $GITHUB_OUTPUT
+          mv app/build/outputs/apk/debug/*.apk "app/build/outputs/apk/debug/${FULL_NAME}.apk"
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: wifi-scan-tg
-          path: app/build/outputs/apk/debug/wifi-scan-tg.apk
+          tag_name: ${{ steps.vars.outputs.TAG_NAME }}
+          name: ${{ steps.vars.outputs.RELEASE_NAME }}
+          files: app/build/outputs/apk/debug/${{ steps.vars.outputs.RELEASE_NAME }}.apk
