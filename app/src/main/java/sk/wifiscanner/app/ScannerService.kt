@@ -44,12 +44,17 @@ class ScannerService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
+    // Zoznam ignorovaných slov v pamäti
+    @Volatile
+    private var ignoreKeywords: List<String> = emptyList()
+    private var lastIgnoreCheckTime = 0L
+
     private val scanRunnable = object : Runnable {
         override fun run() {
             if (isRunning) {
+                refreshIgnoreListIfNeeded()
                 @Suppress("DEPRECATION")
                 wifiManager.startScan()
-                // Okamžite spracuje aj aktuálne cached výsledky, nečaká len na broadcast
                 processScanResults()
                 ScannerWidgetProvider.updateAllWidgets(this@ScannerService)
                 handler.postDelayed(this, 5_000)
@@ -74,7 +79,6 @@ class ScannerService : Service() {
         if (!isRunning) {
             isRunning = true
 
-            // TOTO NAHRADILO PÔVODNÝ RIADOK startForeground(1, createNotification()):
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
                     1,
@@ -85,7 +89,7 @@ class ScannerService : Service() {
                 startForeground(1, createNotification())
             }
 
-            // Cez root automaticky udelí aplikácii GPS oprávnenie a zapne lokalizáciu v systéme
+            // Cez root udelí GPS oprávnenia, zapne lokalizáciu a načíta ignore list
             thread {
                 try {
                     val cmds = arrayOf(
@@ -97,6 +101,7 @@ class ScannerService : Service() {
                     )
                     Runtime.getRuntime().exec(cmds).waitFor()
                 } catch (_: Exception) {}
+                refreshIgnoreListIfNeeded()
             }
 
             registerReceiver(wifiScanReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
@@ -104,6 +109,26 @@ class ScannerService : Service() {
             ScannerWidgetProvider.updateAllWidgets(this)
         }
         return START_STICKY
+    }
+
+    // Načíta /sdcard/Documents/ignore_list.txt na pozadí max raz za 15 sekúnd
+    private fun refreshIgnoreListIfNeeded() {
+        val now = System.currentTimeMillis()
+        if (now - lastIgnoreCheckTime < 15_000) return
+        lastIgnoreCheckTime = now
+
+        thread {
+            val filePath = "/sdcard/Documents/ignore_list.txt"
+            try {
+                // Ak súbor neexistuje, vytvorí ho s ukážkovým slovom DIRECT-
+                val cmd = "if [ ! -f $filePath ]; then mkdir -p /sdcard/Documents && echo 'DIRECT-' > $filePath; fi; cat $filePath"
+                val process = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+                val lines = process.inputStream.bufferedReader().readLines()
+                process.waitFor()
+
+                ignoreKeywords = lines.map { it.trim() }.filter { it.isNotEmpty() }
+            } catch (_: Exception) {}
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -116,12 +141,19 @@ class ScannerService : Service() {
 
         val now = timeFormat.format(Date())
         var updatedWidget = false
+        val currentIgnoreList = ignoreKeywords
 
         for (network in results) {
             val cap = network.capabilities.uppercase()
             val isOpen = !cap.contains("WEP") && !cap.contains("WPA") && !cap.contains("EAP") && !cap.contains("SAE")
 
             if (!isOpen || network.SSID.isNullOrEmpty()) continue
+
+            // Kontrola ignore listu (nerozlišuje veľké/malé písmená)
+            val isIgnored = currentIgnoreList.any { keyword ->
+                network.SSID.contains(keyword, ignoreCase = true)
+            }
+            if (isIgnored) continue
 
             recentNetworks.removeAll { it.contains("  ${network.SSID}  (") }
             recentNetworks.add(0, "$now  ${network.SSID}  (${network.level})")
