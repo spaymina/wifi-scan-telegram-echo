@@ -25,17 +25,19 @@ class ScannerWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_scanner)
 
             views.setTextViewText(R.id.txt_count, count.toString())
-            views.setTextViewText(R.id.txt_status, "●")
 
             if (running) {
-                // Jemné pulzovanie bodky medzi jasnou a tlmenou zelenou
+                // Pulzujúca šípka medzi jasnou a tlmenou zelenou
                 val dotColor = if (pulseBright) "#00E676" else "#007A3D"
                 pulseBright = !pulseBright
 
+                views.setTextViewText(R.id.txt_status, "➔\uFE0E")
                 views.setTextColor(R.id.txt_status, Color.parseColor(dotColor))
                 views.setTextColor(R.id.txt_recent, Color.parseColor("#F1F5F9"))
                 views.setTextViewText(R.id.txt_recent, ScannerService.recentNetworks.joinToString("\n"))
             } else {
+                // Zastavený stav (pauza v sivej farbe)
+                views.setTextViewText(R.id.txt_status, "❚❚")
                 views.setTextColor(R.id.txt_status, Color.parseColor("#475569"))
                 views.setTextViewText(R.id.txt_recent, "")
             }
