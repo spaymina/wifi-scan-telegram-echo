@@ -118,10 +118,10 @@ class ScannerService : Service() {
         lastIgnoreCheckTime = now
 
         thread {
-            val filePath = "/sdcard/Documents/ignore_list.txt"
+            val filePath = "/sdcard/Wi-Fi-SCAN/ignore_list.txt"
             try {
                 // Ak súbor neexistuje, vytvorí ho s ukážkovým slovom DIRECT-
-                val cmd = "if [ ! -f $filePath ]; then mkdir -p /sdcard/Documents && echo 'DIRECT-' > $filePath; fi; cat $filePath"
+                val cmd = "if [ ! -f $filePath ]; then mkdir -p /sdcard/Wi-Fi-SCAN && echo 'DIRECT-' > $filePath; fi; cat $filePath"
                 val process = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
                 val lines = process.inputStream.bufferedReader().readLines()
                 process.waitFor()
