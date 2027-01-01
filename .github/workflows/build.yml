@@ -29,26 +29,27 @@ jobs:
           gradle-version: '8.6'
 
       - name: Build Debug APK
-        env:
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: gradle assembleDebug
 
       - name: Rename APK with Date and Time
         id: vars
         run: |
           TIMESTAMP=$(TZ="Europe/Bratislava" date +'%Y-%m-%d_%H-%M')
-          FULL_NAME="wifi-scan-telegram-echo-${TIMESTAMP}"
+          PRETTY_DATE=$(TZ="Europe/Bratislava" date +'%d%m_%Y')
+          FILE_NAME="wifi-scan-telegram-echo-${TIMESTAMP}"
+          
           echo "TAG_NAME=v${TIMESTAMP}" >> $GITHUB_OUTPUT
-          echo "RELEASE_NAME=${FULL_NAME}" >> $GITHUB_OUTPUT
-          mv app/build/outputs/apk/debug/*.apk "app/build/outputs/apk/debug/${FULL_NAME}.apk"
+          echo "RELEASE_NAME=WiFi Scan + Telegram Echo ${PRETTY_DATE}" >> $GITHUB_OUTPUT
+          echo "FILE_NAME=${FILE_NAME}" >> $GITHUB_OUTPUT
+          
+          mv app/build/outputs/apk/debug/*.apk "app/build/outputs/apk/debug/${FILE_NAME}.apk"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.vars.outputs.TAG_NAME }}
           name: ${{ steps.vars.outputs.RELEASE_NAME }}
-          files: app/build/outputs/apk/debug/${{ steps.vars.outputs.RELEASE_NAME }}.apk
+          files: app/build/outputs/apk/debug/${{ steps.vars.outputs.FILE_NAME }}.apk
 
       - name: Keep only last 5 workflow runs
         if: always()
