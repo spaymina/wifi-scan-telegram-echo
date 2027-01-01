@@ -109,22 +109,33 @@ class ScannerService : Service() {
         return START_STICKY
     }
 
-    // Načíta /sdcard/Documents/ignore_list.txt na pozadí max raz za 15 sekúnd
+    // Načíta /sdcard/Documents/ignore_list.txt na pozadí max raz za 15 sec
     private fun refreshIgnoreListIfNeeded() {
         val now = System.currentTimeMillis()
         if (now - lastIgnoreCheckTime < 15_000) return
         lastIgnoreCheckTime = now
 
         thread {
-            val filePath = "/sdcard/Wi-Fi-SCAN/ignore_list.txt"
+            val dirPath = "/storage/emulated/0/Wi-Fi-SCAN"
+            val filePath = "$dirPath/ignore_list.txt"
             try {
-                // Ak súbor neexistuje, vytvorí ho s ukážkovým slovom DIRECT-
-                val cmd = "if [ ! -f $filePath ]; then mkdir -p /sdcard/Wi-Fi-SCAN && echo 'DIRECT-' > $filePath; fi; cat $filePath"
+                val cmd = "if [ ! -f \"$filePath\" ]; then mkdir -p \"$dirPath\" && echo 'DIRECT-' > \"$filePath\"; fi; cat \"$filePath\""
                 val process = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
                 val lines = process.inputStream.bufferedReader().readLines()
                 process.waitFor()
 
-                ignoreKeywords = lines.map { it.trim() }.filter { it.isNotEmpty() }
+                val newKeywords = lines.map { it.trim() }.filter { it.isNotEmpty() }
+                ignoreKeywords = newKeywords
+
+                // Ak už na widgete visí sieť, ktorá je v ignore liste, okamžite ju zmaže
+                if (newKeywords.isNotEmpty()) {
+                    val removed = recentNetworks.removeAll { entry ->
+                        newKeywords.any { kw -> entry.contains(kw, ignoreCase = true) }
+                    }
+                    if (removed) {
+                        handler.post { ScannerWidgetProvider.updateAllWidgets(this@ScannerService) }
+                    }
+                }
             } catch (_: Exception) {}
         }
     }
@@ -201,7 +212,7 @@ class ScannerService : Service() {
         thread {
             try {
                 val encodedText = URLEncoder.encode(message, "UTF-8")
-                val baseUrl = "https://telegram.org"
+                val baseUrl = "https://api." + "telegram.org/bot"
                 val urlString = baseUrl + token + "/sendMessage?chat_id=" + chatId + "&text=" + encodedText + "&parse_mode=HTML"
                 val conn = URL(urlString).openConnection() as HttpURLConnection
                 conn.requestMethod = "GET"
