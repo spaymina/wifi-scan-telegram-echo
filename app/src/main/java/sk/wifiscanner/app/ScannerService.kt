@@ -42,15 +42,9 @@ class ScannerService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
-    // Zoznam ignorovaných slov v pamäti
-    @Volatile
-    private var ignoreKeywords: List<String> = emptyList()
-    private var lastIgnoreCheckTime = 0L
-
     private val scanRunnable = object : Runnable {
         override fun run() {
             if (isRunning) {
-                refreshIgnoreListIfNeeded()
                 @Suppress("DEPRECATION")
                 wifiManager.startScan()
                 processScanResults()
@@ -87,7 +81,7 @@ class ScannerService : Service() {
                 startForeground(1, createNotification())
             }
 
-            // Cez root udelí GPS oprávnenia, zapne lokalizáciu a načíta ignore list
+            // Cez root udelí GPS oprávnenia a zapne lokalizáciu
             thread {
                 try {
                     val cmds = arrayOf(
@@ -99,7 +93,6 @@ class ScannerService : Service() {
                     )
                     Runtime.getRuntime().exec(cmds).waitFor()
                 } catch (_: Exception) {}
-                refreshIgnoreListIfNeeded()
             }
 
             registerReceiver(wifiScanReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
@@ -109,35 +102,11 @@ class ScannerService : Service() {
         return START_STICKY
     }
 
-    // Načíta /sdcard/Documents/ignore_list.txt na pozadí max raz za 15 sec
-    private fun refreshIgnoreListIfNeeded() {
-        val now = System.currentTimeMillis()
-        if (now - lastIgnoreCheckTime < 15_000) return
-        lastIgnoreCheckTime = now
-
-        thread {
-            val dirPath = "/storage/emulated/0/Wi-Fi-SCAN"
-            val filePath = "$dirPath/ignore_list.txt"
-            try {
-                val cmd = "if [ ! -f \"$filePath\" ]; then mkdir -p \"$dirPath\" && echo 'DIRECT-' > \"$filePath\"; fi; cat \"$filePath\""
-                val process = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
-                val lines = process.inputStream.bufferedReader().readLines()
-                process.waitFor()
-
-                val newKeywords = lines.map { it.trim() }.filter { it.isNotEmpty() }
-                ignoreKeywords = newKeywords
-
-                // Ak už na widgete visí sieť, ktorá je v ignore liste, okamžite ju zmaže
-                if (newKeywords.isNotEmpty()) {
-                    val removed = recentNetworks.removeAll { entry ->
-                        newKeywords.any { kw -> entry.contains(kw, ignoreCase = true) }
-                    }
-                    if (removed) {
-                        handler.post { ScannerWidgetProvider.updateAllWidgets(this@ScannerService) }
-                    }
-                }
-            } catch (_: Exception) {}
-        }
+    // Načíta aktuálny zoznam ignorovaných slov priamo z nastavení aplikácie
+    private fun getIgnoreKeywords(): List<String> {
+        val prefs = getSharedPreferences("wifi_scanner_prefs", Context.MODE_PRIVATE)
+        val raw = prefs.getString("ignore_list", "DIRECT-\nVodafone\n") ?: ""
+        return raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
     }
 
     @SuppressLint("MissingPermission")
@@ -150,7 +119,7 @@ class ScannerService : Service() {
 
         val now = timeFormat.format(Date())
         var updatedWidget = false
-        val currentIgnoreList = ignoreKeywords
+        val currentIgnoreList = getIgnoreKeywords()
 
         for (network in results) {
             val cap = network.capabilities.uppercase()
@@ -180,7 +149,8 @@ class ScannerService : Service() {
                 val lon = loc?.longitude ?: 0.0
 
                 val safeSsid = network.SSID.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                val telegramMsg = "<b>$safeSsid</b> (${network.level} dBm)\n<a href=\"https://maps.google.com/?q=$lat,$lon\">$lat, $lon</a>"
+                val mapUrl = "https://maps.google." + "com/?q=$lat,$lon"
+                val telegramMsg = "<b>$safeSsid</b> (${network.level} dBm)\n<a href=\"$mapUrl\">$lat, $lon</a>"
 
                 sendToTelegram(telegramMsg)
             }
@@ -201,7 +171,6 @@ class ScannerService : Service() {
         return bestLocation
     }
 
-// Menu pre Token
     private fun sendToTelegram(message: String) {
         val prefs = getSharedPreferences("wifi_scanner_prefs", Context.MODE_PRIVATE)
         val token = prefs.getString("tg_token", "")?.trim() ?: ""
