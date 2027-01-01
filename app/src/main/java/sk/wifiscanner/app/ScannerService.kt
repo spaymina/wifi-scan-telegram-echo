@@ -29,8 +29,6 @@ import kotlin.concurrent.thread
 class ScannerService : Service() {
 
     companion object {
-        val TELEGRAM_BOT_TOKEN = BuildConfig.TELEGRAM_BOT_TOKEN
-        val TELEGRAM_CHAT_ID = BuildConfig.TELEGRAM_CHAT_ID
         const val CHANNEL_ID = "wifi_scanner_channel"
 
         var isRunning = false
