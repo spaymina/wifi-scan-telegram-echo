@@ -191,29 +191,29 @@ class ScannerService : Service() {
     }
 
 // Menu pre Token
-private fun sendToTelegram(message: String) {
-    val prefs = getSharedPreferences("wifi_scanner_prefs", Context.MODE_PRIVATE)
-    val token = prefs.getString("tg_token", "")?.trim() ?: ""
-    val chatId = prefs.getString("tg_chat_id", "")?.trim() ?: ""
+    private fun sendToTelegram(message: String) {
+        val prefs = getSharedPreferences("wifi_scanner_prefs", Context.MODE_PRIVATE)
+        val token = prefs.getString("tg_token", "")?.trim() ?: ""
+        val chatId = prefs.getString("tg_chat_id", "")?.trim() ?: ""
 
-    // Ak token alebo chat ID nie sú vyplnené, správu neodošle
-    if (token.isEmpty() || chatId.isEmpty()) return
+        if (token.isEmpty() || chatId.isEmpty()) return
 
-    thread {
-        try {
-            val encodedText = URLEncoder.encode(message, "UTF-8")
-            val urlString = "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage?chat_id=$TELEGRAM_CHAT_ID&text=$encodedText&parse_mode=HTML"
-            val conn = URL(urlString).openConnection() as HttpURLConnection
-            conn.requestMethod = "GET"
-            conn.connectTimeout = 5000
-            conn.readTimeout = 5000
-            conn.responseCode
-            conn.disconnect()
-        } catch (e: Exception) {
-            e.printStackTrace()
+        thread {
+            try {
+                val encodedText = URLEncoder.encode(message, "UTF-8")
+                val baseUrl = "https://telegram.org"
+                val urlString = baseUrl + token + "/sendMessage?chat_id=" + chatId + "&text=" + encodedText + "&parse_mode=HTML"
+                val conn = URL(urlString).openConnection() as HttpURLConnection
+                conn.requestMethod = "GET"
+                conn.connectTimeout = 5000
+                conn.readTimeout = 5000
+                conn.responseCode
+                conn.disconnect()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
     }
-}
 
     override fun onDestroy() {
         isRunning = false
